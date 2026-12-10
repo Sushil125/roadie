@@ -58,6 +58,9 @@ body.srch #res{flex:1;max-height:none;margin:12px 0 0;border-radius:0;box-shadow
 .fab{width:50px;height:50px;border-radius:50%;background:var(--card);box-shadow:0 3px 12px var(--sh);display:grid;place-items:center}
 #status{position:fixed;left:10px;bottom:calc(40px + var(--sb));z-index:3;background:var(--glass);border-radius:12px;padding:6px 10px;font-size:12px;color:var(--mut);max-width:calc(100% - 90px);box-shadow:0 2px 8px var(--sh)}
 #status b{color:var(--txt);font-weight:600}
+ .fab.mapmode{font-size:12px;font-weight:900;letter-spacing:.2px;color:var(--accT);border:1px solid var(--line)}
+ .fab.mapmode.active{background:var(--acc);color:#fff}
+ #bMap{font-size:11px}
 #status .err{color:var(--err)}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-radius:22px 22px 0 0;box-shadow:0 -6px 24px var(--sh);padding:8px 16px calc(14px + var(--sb))}
 .sheet::before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:var(--sw);margin:0 auto 10px}
@@ -328,6 +331,8 @@ document.documentElement.style.setProperty('--mascot','url("data:image/svg+xml,'
 <div id="fabs">
   <button class="fab rep hide" id="bReport" aria-label="Report"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
   <button class="fab hide" id="bFuel" aria-label="Fuel prices"><b style="font-size:17px;font-weight:800">$</b></button>
+  <button class="fab mapmode" id="bMap" aria-label="Switch map style" title="Switch map style">SAT</button>
+  <button class="fab mapmode" id="b3d" aria-label="Toggle 3D map" title="Toggle 3D map">3D</button>
   <button class="fab" id="bLayers" aria-label="Layers"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg></button>
   <button class="fab" id="bLocate" aria-label="My location"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
 </div>
@@ -708,6 +713,7 @@ const BLANK={version:8,sources:{},layers:[{id:'bg',type:'background',paint:{'bac
 const map=new maplibregl.Map({container:'map',style:BLANK,center:store.get('center',MELB),zoom:store.get('zoom',11.5),
   attributionControl:{compact:true},maxPitch:70,antialias:true,pixelRatio:Math.min(3,Math.max(2,window.devicePixelRatio||1))});
 let mapReady=false,look=store.get('look','auto'),lookNow=null,baseStyle=null;
+let mapMode=store.get('mapMode','street'),map3d=store.get('map3d',true);
 const fc=f=>({type:'FeatureCollection',features:f});
 /* ----- day and night looks. Night is the same detailed map with its colours turned dark ----- */
 function parseCol(v){if(typeof v!=='string')return null;let x=v.trim().toLowerCase(),r,g,b,a=1,m;
@@ -755,7 +761,7 @@ const MAPCOL={night:{bg:'#1e2532',land:'#212938',park:'#1c3329',wood:'#1a3226',w
   day:{bg:'#eceef1',land:'#e8eaed',park:'#cde8c2',wood:'#bddfb1',water:'#a4d0f2',bld:'#dcdfe5',bldO:'#c9ced6',
     minor:'#ffffff',mid:'#ffffff',major:'#ffffff',mway:'#ffd47e',cas:'#c0c8d2',casM:'#d6a03f',path:'#d0d6de',rail:'#c4c9d1',txt:'#29333f',halo:'#ffffff',arrow:.55}};
 function cleanStyle(b,night){const st=night?nightStyle(b):JSON.parse(JSON.stringify(b)),C=MAPCOL[night?'night':'day'];
-  st.layers=st.layers.filter(l=>l.type!=='raster'&&l.type!=='fill-extrusion'&&!/hatching|^road_area_pattern$|^poi_r(20|7)$|^park_outline$/.test(l.id));
+  st.layers=st.layers.filter(l=>l.type!=='raster'&&!/hatching|^road_area_pattern$|^poi_r(20|7)$|^park_outline$/.test(l.id));
   for(const l of st.layers){const id=l.id,p=l.paint=l.paint||{},sl=l['source-layer']||'';
     if(l.type==='background'){p['background-color']=C.bg;continue}
     if(l.type==='fill'){delete p['fill-pattern'];p['fill-opacity']=1;
@@ -779,6 +785,22 @@ function cleanStyle(b,night){const st=night?nightStyle(b):JSON.parse(JSON.string
       if(L['text-field']){p['text-color']=C.txt;p['text-halo-color']=C.halo;p['text-halo-width']=1.6;p['text-halo-blur']=.4;
         if(/^highway-name|^label_(city|town|village|other)/.test(id))L['text-font']=['Noto Sans Bold']}}}
   return st}
+function applyMapMode(){
+  if(!map.getLayer('roadie-satellite-layer'))return;
+  const sat=mapMode==='satellite';
+  map.setLayoutProperty('roadie-satellite-layer','visibility',sat?'visible':'none');
+  for(const l of (map.getStyle()||{}).layers||[]){
+    if(l.id==='roadie-satellite-layer')continue;
+    if(l.type==='background'||l.type==='fill'||l.type==='fill-extrusion'){
+      try{map.setLayoutProperty(l.id,'visibility',sat?'none':'visible')}catch(e){}
+    }
+  }
+  $('bMap').textContent=sat?'MAP':'SAT';$('bMap').classList.toggle('active',sat);
+  $('b3d').classList.toggle('active',map3d);
+  map.easeTo({pitch:map3d?(nav.on?58:45):0,duration:450});
+}
+$('bMap').onclick=()=>{mapMode=mapMode==='street'?'satellite':'street';store.set('mapMode',mapMode);applyMapMode()};
+$('b3d').onclick=()=>{map3d=!map3d;store.set('map3d',map3d);applyMapMode()};
 function sunUp(ll){/* rough sunrise and sunset for where you are, good to a few minutes */
   const t=Date.now(),d=new Date(t),lat=ll[1]*RAD,n=Math.floor((t-Date.UTC(d.getUTCFullYear(),0,0))/864e5);
   const dec=-23.44*RAD*Math.cos(2*Math.PI/365*(n+10)),B=2*Math.PI/365*(n-81),eot=9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B);
@@ -799,6 +821,9 @@ function setTraveled(f){if(map.getLayer('route-line'))map.setPaintProperty('rout
 function labelLayerId(){/* our route goes above roads and buildings but under street names */
   const L=(map.getStyle()||{}).layers||[];let last=-1;L.forEach((l,i)=>{if(l.type!=='symbol')last=i});return L[last+1]?L[last+1].id:undefined}
 function addAppLayers(){if(map.getSource('pts'))return;const before=labelLayerId(),rc=RCOL[lookNow||'night'];
+  const firstBase=((map.getStyle()||{}).layers||[])[0];
+  if(!map.getSource('roadie-satellite'))map.addSource('roadie-satellite',{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,attribution:'Imagery © Esri'});
+  if(!map.getLayer('roadie-satellite-layer'))map.addLayer({id:'roadie-satellite-layer',type:'raster',source:'roadie-satellite',layout:{visibility:mapMode==='satellite'?'visible':'none'},paint:{'raster-opacity':1}},firstBase&&firstBase.id);
   for(const k in KINDS)if(!map.hasImage('k-'+k))map.addImage('k-'+k,makeIcon(k,80,true).getContext('2d').getImageData(0,0,80,80),{pixelRatio:2});
   for(const s of ['polys','lines','pts','alts','places'])map.addSource(s,{type:'geojson',data:fc([])});
   map.addSource('route',{type:'geojson',lineMetrics:true,data:fc([])});
@@ -816,7 +841,8 @@ function addAppLayers(){if(map.getSource('pts'))return;const before=labelLayerId
   map.addLayer({id:'pts-works',type:'symbol',source:'pts',minzoom:11.5,filter:['==',['get','grp'],'works'],layout:symLayout(.85)});
   map.addLayer({id:'pts-main',type:'symbol',source:'pts',filter:['!=',['get','grp'],'works'],layout:symLayout(1)});
   map.addLayer({id:'places',type:'symbol',source:'places',layout:{'icon-image':['concat','k-',['get','kind']],'icon-size':['interpolate',['linear'],['zoom'],8,.7,14,1],'icon-allow-overlap':true,'icon-anchor':'bottom','icon-offset':[0,3]}});
-  if((map.getStyle()||{}).glyphs)map.addLayer({id:'alt-lab',type:'symbol',source:'alts',filter:['==',['geometry-type'],'Point'],layout:{'text-field':['get','lab'],'text-font':['Noto Sans Bold'],'text-size':15,'text-allow-overlap':true},paint:{'text-color':rc.altT,'text-halo-color':rc.altH,'text-halo-width':3.5}})}
+  if((map.getStyle()||{}).glyphs)map.addLayer({id:'alt-lab',type:'symbol',source:'alts',filter:['==',['geometry-type'],'Point'],layout:{'text-field':['get','lab'],'text-font':['Noto Sans Bold'],'text-size':15,'text-allow-overlap':true},paint:{'text-color':rc.altT,'text-halo-color':rc.altH,'text-halo-width':3.5}});
+  applyMapMode()}
 map.on('styleimagemissing',e=>{try{if(!map.hasImage(e.id))map.addImage(e.id,{width:1,height:1,data:new Uint8Array(4)})}catch(x){}});
 map.on('style.load',()=>{try{addAppLayers()}catch(e){console.error(e)}mapReady=!!map.getSource('pts');if(!mapReady)return;
   refreshMap();refreshPlaces();if(route.data){drawRoute();if(nav.on&&route.geo)setTraveled(nav.progress/route.geo.total)}});
@@ -1226,12 +1252,12 @@ function stopNav(arrived){if(!nav.on)return;nav.on=false;if(nav.watch!=null)navi
   $('roadbar').innerHTML='';$('limit').classList.remove('show');$('navbar').classList.remove('lim');$('speed').classList.remove('over');
   meEl.classList.remove('nav');meMarker.setRotation(0);if(meMarker.setPitchAlignment)meMarker.setPitchAlignment('viewport');setTraveled(0);
   if(arrived||!route.data){clearRoute();$('q').value='';$('qx').classList.add('hide');hideSheets()}else{showSheet('routeSheet');renderRouteSheet()}
-  map.easeTo({pitch:0,bearing:0,duration:600});startBgWatch()}
+  map.easeTo({pitch:map3d?45:0,bearing:0,duration:600});startBgWatch()}
 $('nStop').onclick=()=>stopNav(false);
 $('recenter').onclick=()=>{nav.follow=true;$('recenter').classList.add('hide');followCam(true)};
 map.on('dragstart',e=>{if(nav.on&&e.originalEvent){nav.follow=false;$('recenter').classList.remove('hide')}});
 function followCam(snap){if(!me)return;const sp=me.speed||0;
-  map.easeTo({center:me.ll,bearing:me.heading||map.getBearing(),pitch:58,zoom:sp>22?15.4:sp>14?16:16.6,duration:snap?600:950,easing:t=>t,
+  map.easeTo({center:me.ll,bearing:me.heading||map.getBearing(),pitch:map3d?58:0,zoom:sp>22?15.4:sp>14?16:16.6,duration:snap?600:950,easing:t=>t,
     offset:[0,Math.round(innerHeight*.18)]})}
 async function onFix(pos){
   setMe(pos);const g=route.geo;if(!g||!nav.on)return;
