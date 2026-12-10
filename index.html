@@ -360,13 +360,14 @@ document.documentElement.style.setProperty('--mascot','url("data:image/svg+xml,'
   <h3>What should I show you?</h3>
   <div class="sub">Live data from Transport Victoria and VicEmergency</div>
   <div id="lrList"></div>
+  <div class="lookrow"><div>Live traffic<small>TomTom traffic flow, updated by the provider</small></div><div class="seg" id="lpTraffic"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
   <div id="lpPlaces"></div>
   <div class="lookrow"><div>Speed limits and cameras<small>Shows the limit while driving and warns about cameras</small></div><div class="seg" id="lpSpd"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
   <div class="lookrow"><div>Cute extras<small>Fun voice lines and a little party when you arrive</small></div><div class="seg" id="lpFun"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
   <div class="lookrow"><div>Map look<small>Auto turns on night colours after sunset</small></div><div class="seg" id="lpLook"><button data-v="auto">Auto</button><button data-v="day">Day</button><button data-v="night">Night</button></div></div>
   <div class="row" style="margin-top:10px"><button class="btn" id="lpVoice">Voice: on</button><button class="btn go" id="lpClose">Done</button></div>
   <div class="fine" id="lpFuel"></div>
-  <div class="fine">Alerts refresh every 3 minutes, roadworks every 6 hours. Roadie has no live traffic speeds, so routes do not avoid traffic jams. Always follow road signs and police directions.</div>
+  <div class="fine">Traffic colours show current road flow, but Roadie routing does not yet calculate traffic-aware ETAs or avoid congestion. Always follow road signs and police directions.</div>
 </div>
 <div id="reportSheet" class="sheet hide" style="z-index:8">
   <h3>What do you see?</h3>
@@ -714,6 +715,7 @@ const map=new maplibregl.Map({container:'map',style:BLANK,center:store.get('cent
   attributionControl:{compact:true},maxPitch:70,antialias:true,pixelRatio:Math.min(3,Math.max(2,window.devicePixelRatio||1))});
 let mapReady=false,look=store.get('look','auto'),lookNow=null,baseStyle=null;
 let mapMode=store.get('mapMode','street'),map3d=store.get('map3d',true);
+let trafficOn=store.get('trafficOn',false);
 const fc=f=>({type:'FeatureCollection',features:f});
 /* ----- day and night looks. Night is the same detailed map with its colours turned dark ----- */
 function parseCol(v){if(typeof v!=='string')return null;let x=v.trim().toLowerCase(),r,g,b,a=1,m;
@@ -824,6 +826,8 @@ function addAppLayers(){if(map.getSource('pts'))return;const before=labelLayerId
   const firstBase=((map.getStyle()||{}).layers||[])[0];
   if(!map.getSource('roadie-satellite'))map.addSource('roadie-satellite',{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,attribution:'Imagery © Esri'});
   if(!map.getLayer('roadie-satellite-layer'))map.addLayer({id:'roadie-satellite-layer',type:'raster',source:'roadie-satellite',layout:{visibility:mapMode==='satellite'?'visible':'none'},paint:{'raster-opacity':1}},firstBase&&firstBase.id);
+  if(!map.getSource('roadie-traffic'))map.addSource('roadie-traffic',{type:'raster',tiles:['https://roadie-fuel-api.amgainsonish988.workers.dev/traffic/flow/{z}/{x}/{y}.png?style='+(lookNow==='night'?'dark':'light')],tileSize:256,attribution:'Traffic © TomTom',minzoom:5,maxzoom:22});
+  if(!map.getLayer('roadie-traffic-layer'))map.addLayer({id:'roadie-traffic-layer',type:'raster',source:'roadie-traffic',minzoom:5,layout:{visibility:trafficOn?'visible':'none'},paint:{'raster-opacity':.92,'raster-fade-duration':200}},before);
   for(const k in KINDS)if(!map.hasImage('k-'+k))map.addImage('k-'+k,makeIcon(k,80,true).getContext('2d').getImageData(0,0,80,80),{pixelRatio:2});
   for(const s of ['polys','lines','pts','alts','places'])map.addSource(s,{type:'geojson',data:fc([])});
   map.addSource('route',{type:'geojson',lineMetrics:true,data:fc([])});
@@ -900,6 +904,8 @@ function renderLayers(){
    +'<div class="legend">'+['crash','closed','hazard','vehicle','flood','works','event','fire','burn','rescue','weather','camfix'].concat(FIREBASE_CONFIG?['u_police','u_jam','u_camera']:[]).map(k=>'<span><img src="'+ICON_URL[k]+'" alt="">'+KINDS[k].label+'</span>').join('')+'</div>'
    +(FIREBASE_CONFIG?'<div class="fine" style="margin-top:2px">A little blue person means a Roadie driver reported it.</div>':'');
   $('lrList').querySelectorAll('.lr').forEach(r=>r.onclick=()=>toggleGroup(r.dataset.g));
+  $('lpTraffic').querySelectorAll('button').forEach(b=>{b.classList.toggle('on',(b.dataset.v==='1')===trafficOn);
+    b.onclick=()=>{trafficOn=b.dataset.v==='1';store.set('trafficOn',trafficOn);if(map.getLayer('roadie-traffic-layer'))map.setLayoutProperty('roadie-traffic-layer','visibility',trafficOn?'visible':'none');renderLayers();toast(trafficOn?'Live traffic enabled':'Live traffic hidden',1800)}});
   $('lpVoice').textContent='Voice: '+(voiceOn?'on':'off');
   $('lpSpd').querySelectorAll('button').forEach(b=>{b.classList.toggle('on',(b.dataset.v==='1')===spdWarn);
     b.onclick=()=>{spdWarn=b.dataset.v==='1';store.set('spdWarn',spdWarn);renderLayers();if(spdWarn&&route.geo&&!route.limits)loadRouteLimits()}});
