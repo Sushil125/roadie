@@ -404,7 +404,9 @@ const VALHALLA='https://valhalla1.openstreetmap.de/';   /* free OSM router: give
 const CAMS_URL='cameras.json';                          /* official Victorian camera list, shipped with the app */
 /* Fuel prices (Part 3): apply for a free Servo Saver Public API key, then fill this in.
    service.vic.gov.au/find-services/transport-and-driving/servo-saver/help-centre/servo-saver-public-api */
-const FUEL_CFG=null;   /* e.g. {url:'https://...', consumerId:'your-id', header:'x-consumer-id'} */
+const FUEL_CFG={
+  url:'https://roadie-fuel-api.amgainsonish988.workers.dev'
+};   /* e.g. {url:'https://...', consumerId:'your-id', header:'x-consumer-id'} */
 const MELB=[144.9631,-37.8136];
 /* Driver reports (Part 2): paste your Firebase web app config here, or leave null to turn reports off */
 const FIREBASE_CONFIG={apiKey:"AIzaSyAlPT_Kc6mPxHwzgTVs-KfRVKODz9TdFbU",authDomain:"roadie-c0ce8.firebaseapp.com",projectId:"roadie-c0ce8",storageBucket:"roadie-c0ce8.firebasestorage.app",messagingSenderId:"296311896319",appId:"1:296311896319:web:8753beeb72c79b52b934ca"};
