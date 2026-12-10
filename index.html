@@ -1423,18 +1423,32 @@ function deepList(j){/* find the first array of objects in any JSON shape */
     if(v&&typeof v==='object'){const r=deepList(v);if(r)return r}}
   return null}
 function normFuel(j){
-  const rows=deepList(j)||[];const out=[];
+  const rows=Array.isArray(j&&j.fuelPriceDetails)?j.fuelPriceDetails:(deepList(j)||[]);
+  const out=[];
+  const readNum=(o,keys)=>{
+    for(const k of keys){const v=o&&o[k];if(v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v)))return Number(v)}
+    return null;
+  };
   for(const r of rows){
-    const lat=pickNum(r,['latitude','lat']),lng=pickNum(r,['longitude','lng','lon']);
-    const name=pickStr(r,['tradingname','stationname','name','brand']);
-    const addr=pickStr(r,['address','street','suburb','location']);
+    const st=r&&r.fuelStation?r.fuelStation:r;
+    const gps=st.location||r.location||{};
+    const lat=readNum(gps,['latitude','lat'])??readNum(st,['latitude','lat']);
+    const lng=readNum(gps,['longitude','lng','lon'])??readNum(st,['longitude','lng','lon']);
+    const name=pickStr(st,['tradingname','stationname','name','brand']);
+    const addr=pickStr(st,['address','street','suburb']);
     const prices=[];
-    const pl=deepList(r)||[];
-    for(const q of pl){const ft=pickStr(q,['fueltype','type','fuel','product']),pv=pickNum(q,['price','amount','value']);
-      if(ft&&pv)prices.push({t:ft.toUpperCase().replace(/[^A-Z0-9]/g,''),p:pv>10?pv:pv*100})}
-    if(!prices.length){const ft=pickStr(r,['fueltype','type','product']),pv=pickNum(r,['price','amount']);
-      if(ft&&pv)prices.push({t:ft.toUpperCase().replace(/[^A-Z0-9]/g,''),p:pv>10?pv:pv*100})}
-    if(lat&&lng&&prices.length)out.push({name:name||'Service station',addr,ll:[lng,lat],prices});
+    const pl=Array.isArray(r.fuelPrices)?r.fuelPrices:(Array.isArray(st.fuelPrices)?st.fuelPrices:[]);
+    for(const q of pl){
+      if(!q||q.isAvailable===false)continue;
+      const ft=pickStr(q,['fuelType','type','fuel','product']);
+      const pv=readNum(q,['price','amount','value']);
+      if(!ft||pv===null||pv<=0)continue;
+      let code=ft.toUpperCase().replace(/[^A-Z0-9]/g,'');
+      if(code==='DSL')code='DL';
+      prices.push({t:code,p:pv>10?pv:pv*100});
+    }
+    if(lat!==null&&lng!==null&&prices.length)
+      out.push({name:name||'Service station',addr,ll:[lng,lat],prices});
   }
   return out}
 async function loadFuel(force){
